@@ -7,9 +7,6 @@ import 'seguridad/seguridad_screen.dart';
 import 'filtro/filtro_vocerias_screen.dart';
 import 'reportes/reportes_screen.dart';
 
-// ==========================================
-// ALMACEN GLOBAL DE CONSEJOS MIGRADOS
-// ==========================================
 class ConsejosStore {
   static final List<ConsejoComunal> consejos = [];
 }
@@ -73,12 +70,14 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
             ),
+          // ✅ CIERRE DE SESION ARREGLADO
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () {
-              Navigator.pushReplacement(
+              Navigator.pushAndRemoveUntil(
                 context,
-                MaterialPageRoute(builder: (context) => const _LoginFallback()),
+                MaterialPageRoute(builder: (context) => const _SplashReturn()),
+                (route) => false,
               );
             },
             tooltip: 'Cerrar sesion',
@@ -102,98 +101,105 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 20),
-
-            // CONSEJOS COMUNALES
             MenuCard(
               titulo: 'Consejos Comunales',
               subtitulo: 'Visualiza los consejos migrados',
               icono: Icons.groups_rounded,
               color: Colors.green,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => ConsejosScreen(
-                      consejosMigrados: ConsejosStore.consejos,
-                    ),
-                  ),
-                );
-              },
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      ConsejosScreen(consejosMigrados: ConsejosStore.consejos),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
-
-            // FILTRO DE VOCERIAS
             MenuCard(
               titulo: 'Filtro de Vocerias',
-              subtitulo: 'Busca voceros por comite en todos los consejos',
+              subtitulo: 'Busca voceros por comite',
               icono: Icons.manage_search,
               color: Colors.indigo,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const FiltroVoceriasScreen(),
-                  ),
-                );
-              },
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const FiltroVoceriasScreen(),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
-
-            // REPORTES
             MenuCard(
               titulo: 'Reportes',
               subtitulo: 'Genera reportes y consulta documentos',
               icono: Icons.assessment,
               color: Colors.teal,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const ReportesScreen(),
-                  ),
-                );
-              },
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ReportesScreen()),
+              ),
             ),
             const SizedBox(height: 12),
-
-            // MIGRACION (solo admin)
             if (_tienePermiso('migracion'))
               MenuCard(
                 titulo: 'Migracion',
-                subtitulo: 'Carga los consejos comunales predefinidos',
+                subtitulo: 'Carga y reversa consejos',
                 icono: Icons.cloud_upload_outlined,
                 color: Colors.deepPurple,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const MigracionScreen(),
-                    ),
-                  );
-                },
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const MigracionScreen(),
+                  ),
+                ),
               ),
-
-            // SEGURIDAD (solo admin)
             if (_tienePermiso('seguridad'))
               MenuCard(
                 titulo: 'Seguridad',
                 subtitulo: 'Gestiona usuarios y permisos',
                 icono: Icons.security,
                 color: Colors.red,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const SeguridadScreen(),
-                    ),
-                  );
-                },
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const SeguridadScreen(),
+                  ),
+                ),
               ),
-
             const SizedBox(height: 20),
           ],
         ),
       ),
+    );
+  }
+}
+
+// ✅ CIERRE DE SESION SIN PANTALLA NEGRA
+class _SplashReturn extends StatefulWidget {
+  const _SplashReturn();
+
+  @override
+  State<_SplashReturn> createState() => _SplashReturnState();
+}
+
+class _SplashReturnState extends State<_SplashReturn> {
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 100), () {
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const _LoginFallback()),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(child: CircularProgressIndicator()),
     );
   }
 }
@@ -204,6 +210,7 @@ class _LoginFallback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.white,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -234,7 +241,26 @@ class _RestartApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const LoginScreenRedirect()),
+        (route) => false,
+      );
+    });
     return const SizedBox.shrink();
+  }
+}
+
+class LoginScreenRedirect extends StatelessWidget {
+  const LoginScreenRedirect({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // Redirige al LoginScreen que está en main.dart
+    return const Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(child: CircularProgressIndicator()),
+    );
   }
 }

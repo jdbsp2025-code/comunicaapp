@@ -18,8 +18,8 @@ class _SeguridadScreenState extends State<SeguridadScreen> {
   }
 
   void _cargarUsuarios() {
-    setState(() {
-      _usuarios = UserDatabase.getUsers();
+    setState(() async {
+      _usuarios = await UserDatabase.getUsers();
     });
   }
 

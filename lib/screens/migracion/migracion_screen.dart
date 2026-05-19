@@ -25,40 +25,45 @@ class _MigracionScreenState extends State<MigracionScreen> {
 
   void _migrarConsejo(String nombre) {
     setState(() => _migrando = true);
-
     Future.delayed(const Duration(milliseconds: 300), () {
       if (!mounted) return;
-
       setState(() {
-        // Buscar y agregar el consejo correspondiente
         final consejo = DatosEjemplo.todosLosConsejos().firstWhere(
           (c) => c.nombre == nombre,
           orElse: () => DatosEjemplo.crearAliPrimera(),
         );
-
         if (!ConsejosStore.consejos.any((c) => c.nombre == nombre)) {
           ConsejosStore.consejos.add(consejo);
         }
         _migrando = false;
       });
-
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('$nombre migrado exitosamente'),
           backgroundColor: Colors.green,
-          duration: const Duration(seconds: 1),
         ),
       );
     });
   }
 
+  // ✅ NUEVO: Reversar consejo
+  void _reversarConsejo(String nombre) {
+    setState(() {
+      ConsejosStore.consejos.removeWhere((c) => c.nombre == nombre);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$nombre eliminado de migracion'),
+        backgroundColor: Colors.red,
+      ),
+    );
+  }
+
   void _migrarTodos() {
     setState(() => _migrando = true);
-
     Future.delayed(const Duration(milliseconds: 500), () {
       if (!mounted) return;
-
       setState(() {
         final todos = DatosEjemplo.todosLosConsejos();
         for (final consejo in todos) {
@@ -68,13 +73,11 @@ class _MigracionScreenState extends State<MigracionScreen> {
         }
         _migrando = false;
       });
-
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Todos los consejos migrados exitosamente'),
+          content: Text('Todos los consejos migrados'),
           backgroundColor: Colors.green,
-          duration: Duration(seconds: 2),
         ),
       );
     });
@@ -120,7 +123,6 @@ class _MigracionScreenState extends State<MigracionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Info
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -136,7 +138,7 @@ class _MigracionScreenState extends State<MigracionScreen> {
                     child: Text(
                       pendientes.isEmpty
                           ? 'Todos los consejos han sido migrados.'
-                          : 'Migra los consejos para que aparezcan en Consejos Comunales.',
+                          : 'Migra los consejos o reversa los ya migrados.',
                       style: const TextStyle(fontSize: 14),
                     ),
                   ),
@@ -144,8 +146,6 @@ class _MigracionScreenState extends State<MigracionScreen> {
               ),
             ),
             const SizedBox(height: 24),
-
-            // Boton Migrar Todos
             if (pendientes.isNotEmpty)
               SizedBox(
                 width: double.infinity,
@@ -176,10 +176,7 @@ class _MigracionScreenState extends State<MigracionScreen> {
                   ),
                 ),
               ),
-
             const SizedBox(height: 24),
-
-            // Titulo
             Text(
               'Consejos Disponibles (${_disponibles.length})',
               style: TextStyle(
@@ -189,8 +186,6 @@ class _MigracionScreenState extends State<MigracionScreen> {
               ),
             ),
             const SizedBox(height: 12),
-
-            // Lista
             Expanded(
               child: ListView.builder(
                 itemCount: _disponibles.length,
@@ -233,30 +228,46 @@ class _MigracionScreenState extends State<MigracionScreen> {
                       ),
                       subtitle: yaMigrado && consejo != null
                           ? Text(
-                              '${consejo.voceros.length} voceros | ${consejo.cantidadHabitantes} hab. | ${consejo.codigoRegistro}',
+                              '${consejo.voceros.length} voceros | ${consejo.cantidadHabitantes} hab.',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Colors.grey[600],
                               ),
                             )
                           : Text(
-                              'Pendiente por migrar',
+                              'Pendiente',
                               style: TextStyle(
                                 color: Colors.orange[700],
                                 fontSize: 11,
                               ),
                             ),
                       trailing: yaMigrado
-                          ? const Chip(
-                              label: Text(
-                                'Migrado',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: Colors.white,
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Chip(
+                                  label: Text(
+                                    'Migrado',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  backgroundColor: Colors.green,
+                                  visualDensity: VisualDensity.compact,
                                 ),
-                              ),
-                              backgroundColor: Colors.green,
-                              visualDensity: VisualDensity.compact,
+                                const SizedBox(width: 4),
+                                // ✅ BOTON REVERSAR
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.undo,
+                                    color: Colors.red,
+                                    size: 18,
+                                  ),
+                                  onPressed: () => _reversarConsejo(nombre),
+                                  tooltip: 'Reversar',
+                                ),
+                              ],
                             )
                           : ElevatedButton(
                               onPressed: _migrando

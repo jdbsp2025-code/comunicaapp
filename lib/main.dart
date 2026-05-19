@@ -1,15 +1,11 @@
 // ignore_for_file: use_build_context_synchronously
 
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'supabase_config.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 import 'screens/home_screen.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  await Supabase.initialize(url: SUPABASE_URL, anonKey: SUPABASE_KEY);
-
+void main() {
   runApp(const ComunicaApp());
 }
 
@@ -28,33 +24,38 @@ class ComunicaApp extends StatelessWidget {
 }
 
 // ==========================================
-// BASE DE DATOS DE USUARIOS (SUPABASE)
+// BASE DE DATOS LOCAL (SharedPreferences)
 // ==========================================
 class UserDatabase {
-  static final _supabase = Supabase.instance.client;
+  static const String _key = 'usuarios';
 
-  // USUARIO ADMIN PREDEFINIDO (se guarda en Supabase)
-  static Future<void> inicializarAdmin() async {
-    try {
-      final existe = await _supabase
-          .from('usuarios')
-          .select()
-          .eq('usuario', 'admin')
-          .single();
+  static Future<SharedPreferences> get _prefs =>
+      SharedPreferences.getInstance();
 
-      if (existe.isEmpty) {
-        await _supabase.from('usuarios').insert({
+  static Future<List<Map<String, dynamic>>> _getUsers() async {
+    final prefs = await _prefs;
+    final data = prefs.getString(_key);
+    if (data == null) {
+      // Crear admin por defecto
+      final admin = [
+        {
           'nombre': 'MANUEL',
           'apellido': 'PARRA',
           'usuario': 'admin',
           'clave': '1234',
           'rol': 'admin',
           'permisos': ['consejos', 'migracion', 'seguridad'],
-        });
-      }
-    } catch (e) {
-      // La tabla no existe aún, la creamos después
+        },
+      ];
+      await prefs.setString(_key, jsonEncode(admin));
+      return admin;
     }
+    return List<Map<String, dynamic>>.from(jsonDecode(data));
+  }
+
+  static Future<void> _saveUsers(List<Map<String, dynamic>> users) async {
+    final prefs = await _prefs;
+    await prefs.setString(_key, jsonEncode(users));
   }
 
   static Future<bool> addUser(
@@ -63,54 +64,37 @@ class UserDatabase {
     String usuario,
     String clave,
   ) async {
-    try {
-      final existe = await _supabase
-          .from('usuarios')
-          .select()
-          .eq('usuario', usuario)
-          .maybeSingle();
+    final users = await _getUsers();
+    if (users.any((u) => u['usuario'] == usuario)) return false;
 
-      if (existe != null) return false;
-
-      await _supabase.from('usuarios').insert({
-        'nombre': nombre,
-        'apellido': apellido,
-        'usuario': usuario,
-        'clave': clave,
-        'rol': 'usuario',
-        'permisos': ['consejos'],
-      });
-      return true;
-    } catch (e) {
-      return false;
-    }
+    users.add({
+      'nombre': nombre,
+      'apellido': apellido,
+      'usuario': usuario,
+      'clave': clave,
+      'rol': 'admin', // ✅ Todos admin
+      'permisos': ['consejos', 'migracion', 'seguridad'],
+    });
+    await _saveUsers(users);
+    return true;
   }
 
   static Future<Map<String, dynamic>?> login(
     String usuario,
     String clave,
   ) async {
+    final users = await _getUsers();
     try {
-      final data = await _supabase
-          .from('usuarios')
-          .select()
-          .eq('usuario', usuario)
-          .eq('clave', clave)
-          .maybeSingle();
-
-      return data;
+      return users.firstWhere(
+        (u) => u['usuario'] == usuario && u['clave'] == clave,
+      );
     } catch (e) {
       return null;
     }
   }
 
   static Future<List<Map<String, dynamic>>> getUsers() async {
-    try {
-      final data = await _supabase.from('usuarios').select();
-      return List<Map<String, dynamic>>.from(data);
-    } catch (e) {
-      return [];
-    }
+    return await _getUsers();
   }
 
   static Future<bool> updateUser(
@@ -120,30 +104,26 @@ class UserDatabase {
     String rol,
     List<String> permisos,
   ) async {
-    try {
-      await _supabase
-          .from('usuarios')
-          .update({
-            'usuario': nuevoUsuario,
-            'clave': nuevaClave,
-            'rol': rol,
-            'permisos': permisos,
-          })
-          .eq('usuario', usuarioActual);
-      return true;
-    } catch (e) {
-      return false;
+    final users = await _getUsers();
+    for (int i = 0; i < users.length; i++) {
+      if (users[i]['usuario'] == usuarioActual) {
+        users[i]['usuario'] = nuevoUsuario;
+        users[i]['clave'] = nuevaClave;
+        users[i]['rol'] = rol;
+        users[i]['permisos'] = permisos;
+        await _saveUsers(users);
+        return true;
+      }
     }
+    return false;
   }
 
   static Future<bool> deleteUser(String usuario) async {
     if (usuario == 'admin') return false;
-    try {
-      await _supabase.from('usuarios').delete().eq('usuario', usuario);
-      return true;
-    } catch (e) {
-      return false;
-    }
+    final users = await _getUsers();
+    users.removeWhere((u) => u['usuario'] == usuario);
+    await _saveUsers(users);
+    return true;
   }
 }
 
@@ -158,8 +138,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController _usuarioController = TextEditingController();
-  final TextEditingController _claveController = TextEditingController();
+  final _usuarioController = TextEditingController();
+  final _claveController = TextEditingController();
   bool _obscureClave = true;
 
   @override
@@ -514,7 +494,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       clave,
     );
     if (success) {
-      _mostrarMensaje('Registro exitoso! Ahora inicia sesion', Colors.green);
+      _mostrarMensaje(
+        'Registro exitoso! Ahora inicia sesion como ADMIN',
+        Colors.green,
+      );
       Future.delayed(const Duration(seconds: 2), () {
         if (mounted) Navigator.pop(context);
       });

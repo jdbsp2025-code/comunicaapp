@@ -13,6 +13,7 @@ dependencies:
   pdf: ^3.10.0
   printing: ^5.11.0
   supabase_flutter: ^2.12.4
+  shared_preferences: ^2.5.5
 
 dev_dependencies:
   flutter_test:
