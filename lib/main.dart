@@ -1,9 +1,15 @@
 // ignore_for_file: use_build_context_synchronously
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_config.dart';
 import 'screens/home_screen.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Supabase.initialize(url: SUPABASE_URL, anonKey: SUPABASE_KEY);
+
   runApp(const ComunicaApp());
 }
 
@@ -22,77 +28,122 @@ class ComunicaApp extends StatelessWidget {
 }
 
 // ==========================================
-// BASE DE DATOS DE USUARIOS
+// BASE DE DATOS DE USUARIOS (SUPABASE)
 // ==========================================
 class UserDatabase {
-  static final List<Map<String, dynamic>> _users = [
-    // USUARIO ADMIN PREDEFINIDO
-    {
-      'nombre': 'MANUEL',
-      'apellido': 'PARRA',
-      'usuario': 'ADMIN',
-      'clave': '1234',
-      'rol': 'admin',
-      'permisos': ['consejos', 'migracion', 'seguridad'],
-    },
-  ];
+  static final _supabase = Supabase.instance.client;
 
-  static bool addUser(
+  // USUARIO ADMIN PREDEFINIDO (se guarda en Supabase)
+  static Future<void> inicializarAdmin() async {
+    try {
+      final existe = await _supabase
+          .from('usuarios')
+          .select()
+          .eq('usuario', 'admin')
+          .single();
+
+      if (existe.isEmpty) {
+        await _supabase.from('usuarios').insert({
+          'nombre': 'MANUEL',
+          'apellido': 'PARRA',
+          'usuario': 'admin',
+          'clave': '1234',
+          'rol': 'admin',
+          'permisos': ['consejos', 'migracion', 'seguridad'],
+        });
+      }
+    } catch (e) {
+      // La tabla no existe aún, la creamos después
+    }
+  }
+
+  static Future<bool> addUser(
     String nombre,
     String apellido,
     String usuario,
     String clave,
-  ) {
-    for (var user in _users) {
-      if (user['usuario'] == usuario) return false;
+  ) async {
+    try {
+      final existe = await _supabase
+          .from('usuarios')
+          .select()
+          .eq('usuario', usuario)
+          .maybeSingle();
+
+      if (existe != null) return false;
+
+      await _supabase.from('usuarios').insert({
+        'nombre': nombre,
+        'apellido': apellido,
+        'usuario': usuario,
+        'clave': clave,
+        'rol': 'usuario',
+        'permisos': ['consejos'],
+      });
+      return true;
+    } catch (e) {
+      return false;
     }
-    _users.add({
-      'nombre': nombre,
-      'apellido': apellido,
-      'usuario': usuario,
-      'clave': clave,
-      'rol': 'usuario',
-      'permisos': ['consejos'],
-    });
-    return true;
   }
 
-  static Map<String, dynamic>? login(String usuario, String clave) {
-    for (var user in _users) {
-      if (user['usuario'] == usuario && user['clave'] == clave) {
-        return user;
-      }
+  static Future<Map<String, dynamic>?> login(
+    String usuario,
+    String clave,
+  ) async {
+    try {
+      final data = await _supabase
+          .from('usuarios')
+          .select()
+          .eq('usuario', usuario)
+          .eq('clave', clave)
+          .maybeSingle();
+
+      return data;
+    } catch (e) {
+      return null;
     }
-    return null;
   }
 
-  static List<Map<String, dynamic>> getUsers() {
-    return List.from(_users);
+  static Future<List<Map<String, dynamic>>> getUsers() async {
+    try {
+      final data = await _supabase.from('usuarios').select();
+      return List<Map<String, dynamic>>.from(data);
+    } catch (e) {
+      return [];
+    }
   }
 
-  static bool updateUser(
+  static Future<bool> updateUser(
     String usuarioActual,
     String nuevoUsuario,
     String nuevaClave,
     String rol,
     List<String> permisos,
-  ) {
-    for (int i = 0; i < _users.length; i++) {
-      if (_users[i]['usuario'] == usuarioActual) {
-        _users[i]['usuario'] = nuevoUsuario;
-        _users[i]['clave'] = nuevaClave;
-        _users[i]['rol'] = rol;
-        _users[i]['permisos'] = permisos;
-        return true;
-      }
+  ) async {
+    try {
+      await _supabase
+          .from('usuarios')
+          .update({
+            'usuario': nuevoUsuario,
+            'clave': nuevaClave,
+            'rol': rol,
+            'permisos': permisos,
+          })
+          .eq('usuario', usuarioActual);
+      return true;
+    } catch (e) {
+      return false;
     }
-    return false;
   }
 
-  static bool deleteUser(String usuario) {
-    if (usuario == 'admin') return false; // No se puede eliminar al admin
-    _users.removeWhere((u) => u['usuario'] == usuario);
-    return true;
+  static Future<bool> deleteUser(String usuario) async {
+    if (usuario == 'admin') return false;
+    try {
+      await _supabase.from('usuarios').delete().eq('usuario', usuario);
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 }
 
@@ -223,7 +274,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  void _iniciarSesion() {
+  void _iniciarSesion() async {
     String usuario = _usuarioController.text.trim();
     String clave = _claveController.text.trim();
 
@@ -232,8 +283,9 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    final user = UserDatabase.login(usuario, clave);
+    final user = await UserDatabase.login(usuario, clave);
     if (user != null) {
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -429,7 +481,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  void _registrarse() {
+  void _registrarse() async {
     String nombre = _nombreController.text.trim();
     String apellido = _apellidoController.text.trim();
     String usuario = _usuarioController.text.trim();
@@ -455,7 +507,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    if (UserDatabase.addUser(nombre, apellido, usuario, clave)) {
+    final success = await UserDatabase.addUser(
+      nombre,
+      apellido,
+      usuario,
+      clave,
+    );
+    if (success) {
       _mostrarMensaje('Registro exitoso! Ahora inicia sesion', Colors.green);
       Future.delayed(const Duration(seconds: 2), () {
         if (mounted) Navigator.pop(context);
